@@ -1,7 +1,12 @@
 import express from "express";
 import * as userController from "../controllers/userController.js";
 import * as postController from "../controllers/postController.js";
-import * as progressController from "../controllers/progressController.js";
+import {
+  createProgress,
+  getProgressByPost,
+  deleteProgress
+} from "../controllers/progressController.js";
+
 import * as commentController from "../controllers/commentController.js";
 import { authenticateTokenMiddleware } from "../middlewares/authenticateTokenMiddleware.js";
 import upload from "../middlewares/upload.js";
@@ -34,27 +39,16 @@ api.delete("/post/:id", authenticateTokenMiddleware, postController.deletePost);
 
 // PROGRESS ROUTES
 api.post(
-  "/progress",
+  "/progress/:postId",
   authenticateTokenMiddleware,
   upload.single("image"),
-  progressController.createProgress
+  createProgress
 );
 
-// ✅ feed publik: semua progress yang sudah dipost
-api.get("/progress", authenticateTokenMiddleware, progressController.listProgress);
 
-// ✅ draft milik user sendiri
-api.get("/progress/draft", authenticateTokenMiddleware, progressController.listDraftProgress);
+api.get("/progress/post/:postId", getProgressByPost);
 
-api.get("/progress/:id", authenticateTokenMiddleware, progressController.detailProgress);
-api.put(
-  "/progress/:id",
-  authenticateTokenMiddleware,
-  upload.single("image"),
-  progressController.updateProgress
-);
-api.delete("/progress/:id", authenticateTokenMiddleware, progressController.deleteProgress);
-
+api.delete("/progress/:id", authenticateTokenMiddleware, deleteProgress);
 // COMMENT ROUTES
 api.post("/comment", authenticateTokenMiddleware, commentController.createComment);
 api.get("/comment", authenticateTokenMiddleware, commentController.listComment);

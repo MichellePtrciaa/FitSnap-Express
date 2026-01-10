@@ -1,200 +1,83 @@
-import mongoose from "mongoose";
-import ProgressModel from "../models/ProgressModel.js";
+import Progress from "../models/ProgressModel.js";
 
+/**
+ * CREATE progress untuk POST tertentu
+ * POST /progress/:postId
+ */
 export const createProgress = async (req, res) => {
   try {
+    const { postId } = req.params;
     const { description } = req.body;
+    const userId = req.user.id; // dari auth middleware
 
-    if (!req.user || !req.user.user_id) {
-      return res.status(403).json({
-        message: "User tidak terautentikasi",
-        data: null
-      });
-    }
-
-    if (!req.file || !description) {
+    if (!description || !req.file) {
       return res.status(400).json({
-        message: "Image dan Deskripsi wajib diisi",
-        data: null
+        message: "Description dan image wajib diisi",
       });
     }
 
-    const imageUrl = `upload/${req.file.filename}`;
-
-    const response = await ProgressModel.create({
-      imageUrl,
+    const progress = await ProgressModel.create({
+      userId,
+      postId,
       description,
-      userId: new mongoose.Types.ObjectId(req.user.user_id),
-      isPosted: false // ✅ default draft
+      imageUrl: req.file.path,
     });
 
-    return res.status(200).json({
+    res.status(201).json({
       message: "Progress berhasil ditambahkan",
-      data: response
+      data: progress,
     });
   } catch (error) {
     console.error("CREATE PROGRESS ERROR:", error);
-    return res.status(500).json({
-      message: error.message,
-      data: null
-    });
+    res.status(500).json({ message: "Server error" });
   }
 };
 
-// ✅ Feed publik (Dashboard)
-export const listProgress = async (req, res) => {
+/**
+ * GET semua progress berdasarkan POST
+ * GET /progress/post/:postId
+ */
+export const getProgressByPost = async (req, res) => {
   try {
-    const response = await ProgressModel.find({ isPosted: true })
-      .sort({ createdAt: -1 })
-      .populate("userId", "username email");
+    const { postId } = req.params;
 
-    return res.status(200).json({
-      message: "List semua progress yang sudah dipost",
-      data: response
+    const progress = await ProgressModel.find({ postId })
+      .populate("userId", "username")
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({
+      data: progress,
     });
   } catch (error) {
-    return res.status(500).json({
-      message: "Error",
-      error: error.message,
-      data: null
-    });
+    console.error("GET PROGRESS ERROR:", error);
+    res.status(500).json({ message: "Server error" });
   }
 };
 
-// ✅ Draft milik user sendiri
-export const listDraftProgress = async (req, res) => {
-  try {
-    const response = await ProgressModel.find({
-      userId: req.user.user_id,
-      isPosted: false
-    })
-      .sort({ createdAt: -1 })
-      .populate("userId", "username email");
-
-    return res.status(200).json({
-      message: "List draft progress milik user",
-      data: response
-    });
-  } catch (error) {
-    return res.status(500).json({
-      message: "Error",
-      error: error.message,
-      data: null
-    });
-  }
-};
-
-export const detailProgress = async (req, res) => {
-  try {
-    const id = req.params?.id;
-
-    if (!id) {
-      return res.status(400).json({
-        message: "Id progress wajib diisi",
-        data: null
-      });
-    }
-
-    const response = await ProgressModel.findOne({
-      _id: id,
-      userId: req.user.user_id
-    });
-
-    if (!response) {
-      return res.status(404).json({
-        message: "Progress tidak ditemukan",
-        data: null
-      });
-    }
-
-    return res.status(200).json({
-      message: "Detail progress",
-      data: response
-    });
-  } catch (error) {
-    return res.status(500).json({
-      message: error.message,
-      data: null
-    });
-  }
-};
-
-export const updateProgress = async (req, res) => {
-  try {
-    const id = req.params?.id;
-    const { description, isPosted } = req.body; // ✅ bisa update isPosted
-
-    if (!id) {
-      return res.status(400).json({
-        message: "Id progress wajib diisi",
-        data: null
-      });
-    }
-
-    const updateData = {};
-    if (description) updateData.description = description;
-    if (typeof isPosted !== "undefined") updateData.isPosted = isPosted; // 🚀 publish
-
-    if (req.file) {
-      updateData.imageUrl = `upload/${req.file.filename}`;
-    }
-
-    const response = await ProgressModel.findOneAndUpdate(
-      { _id: id, userId: req.user.user_id },
-      updateData,
-      { new: true }
-    );
-
-    if (!response) {
-      return res.status(500).json({
-        message: "Progress gagal diupdate",
-        data: null
-      });
-    }
-
-    return res.status(200).json({
-      message: "Progress berhasil diupdate",
-      data: response
-    });
-  } catch (error) {
-    return res.status(500).json({
-      message: error.message,
-      data: null
-    });
-  }
-};
-
+/**
+ * DELETE progress (hanya pemilik)
+ * DELETE /progress/:id
+ */
 export const deleteProgress = async (req, res) => {
   try {
-    const id = req.params?.id;
+    const { id } = req.params;
+    const userId = req.user.id;
 
-    if (!id) {
-      return res.status(400).json({
-        message: "Id progress wajib diisi",
-        data: null
-      });
+    const progress = await ProgressModel.findById(id);
+
+    if (!progress) {
+      return res.status(404).json({ message: "Progress tidak ditemukan" });
     }
 
-    const response = await ProgressModel.findOneAndDelete({
-      _id: id,
-      userId: req.user.user_id
-    });
-
-    if (!response) {
-      return res.status(404).json({
-        message: "Progress tidak ditemukan",
-        data: null
-      });
+    if (progress.userId.toString() !== userId) {
+      return res.status(403).json({ message: "Akses ditolak" });
     }
 
-    return res.status(200).json({
-      message: "Progress berhasil dihapus",
-      data: null
-    });
+    await progress.deleteOne();
+
+    res.status(200).json({ message: "Progress berhasil dihapus" });
   } catch (error) {
-    return res.status(500).json({
-      message: error.message,
-      data: null
-    });
+    console.error("DELETE PROGRESS ERROR:", error);
+    res.status(500).json({ message: "Server error" });
   }
 };
